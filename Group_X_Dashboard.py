@@ -483,6 +483,7 @@ CAT_OPTS = [{"label": c.replace("_", " ").title(), "value": c} for c in CATS]
 PAY_OPTS = [{"label": p.replace("_", " ").title(), "value": p} for p in PAYS]
 
 app = Dash(__name__); app.title = "Olist E-Commerce Dashboard"
+server = app.server
 app.layout = html.Div(className="dashboard-shell", children=[
     html.Header(className="dashboard-header", children=[
         html.Div(className="header-copy", children=[

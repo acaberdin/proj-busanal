@@ -10,5 +10,8 @@ dependencies = [
     "dash",
 ]
 
+[tool.uv]
+package = false
+
 [tool.vercel]
-entrypoint = "Group_X_Dashboard:app"
+entrypoint = "Group_X_Dashboard:server"

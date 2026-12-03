@@ -1,0 +1,8 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "Group_X_Dashboard.py": {
+      "excludeFiles": "{archive/*.csv,Group_X_Notebook.ipynb,README.md}"
+    }
+  }
+}
