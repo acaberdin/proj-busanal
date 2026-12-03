@@ -457,7 +457,7 @@ body {
   flex-direction: column;
   min-width: 0;
   padding: 24px;
-  scroll-margin-top: 96px;
+  scroll-margin-top: var(--nav-offset, 96px);
   transition: box-shadow 0.15s ease;
 }
 
@@ -475,8 +475,33 @@ body {
   border-bottom: 1px solid #F1F5F9;
 }
 
+.chart-card-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .chart-eyebrow {
   color: var(--blue-accent);
+}
+
+.chart-meta-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  color: var(--blue-secondary);
+  background: #EFF6FF;
+  border: 1px solid #DBEAFE;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.chart-meta-pill:empty {
+  display: none;
 }
 
 .chart-title {
@@ -548,6 +573,7 @@ body {
 
   .chart-card {
     grid-column: span 12;
+    scroll-margin-top: var(--nav-offset, 152px);
   }
 }
 
@@ -638,7 +664,7 @@ body {
 
   .chart-card {
     padding: 18px;
-    scroll-margin-top: 112px;
+    scroll-margin-top: var(--nav-offset, 140px);
   }
 
   .question-graph,

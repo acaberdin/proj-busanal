@@ -1,7 +1,23 @@
 (function () {
   function initQuestionNav() {
+    const navBar = document.querySelector(".question-nav-bar");
     const links = Array.from(document.querySelectorAll(".question-link[data-target]"));
     if (!links.length) return false;
+
+    let manualLockUntil = 0;
+
+    const syncOffset = () => {
+      if (!navBar) return;
+      const topGap = window.innerWidth <= 640 ? 8 : 12;
+      const offset = Math.ceil(navBar.getBoundingClientRect().height + topGap + 14);
+      document.documentElement.style.setProperty("--nav-offset", `${offset}px`);
+    };
+
+    syncOffset();
+    if (navBar && "ResizeObserver" in window) {
+      new ResizeObserver(syncOffset).observe(navBar);
+    }
+    window.addEventListener("resize", syncOffset);
 
     const setActive = (targetId) => {
       links.forEach((link) => {
@@ -23,6 +39,8 @@
         const target = document.getElementById(targetId);
         if (!target) return;
         event.preventDefault();
+        syncOffset();
+        manualLockUntil = Date.now() + 850;
         setActive(targetId);
         target.scrollIntoView({ behavior: "smooth", block: "start" });
         if (history.replaceState) {
@@ -35,27 +53,25 @@
       .map((l) => document.getElementById(l.dataset.target))
       .filter(Boolean);
 
-    if ("IntersectionObserver" in window && cards.length) {
-      const visible = new Map();
-      const observer = new IntersectionObserver(
-        (entries) => {
-          entries.forEach((entry) => {
-            if (entry.isIntersecting) {
-              visible.set(entry.target.id, entry.intersectionRatio);
-            } else {
-              visible.delete(entry.target.id);
-            }
-          });
-          if (visible.size > 0) {
-            const topMost = cards.find((c) => visible.has(c.id));
-            if (topMost) setActive(topMost.id);
-          }
-        },
-        { rootMargin: "-110px 0px -45% 0px", threshold: [0.05, 0.25, 0.5] }
-      );
-      cards.forEach((card) => observer.observe(card));
-    }
+    const updateOnScroll = () => {
+      if (Date.now() < manualLockUntil || !cards.length) return;
+      const atBottom =
+        window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 24;
+      if (atBottom) {
+        setActive(cards[cards.length - 1].id);
+        return;
+      }
+      const navBottom = navBar ? navBar.getBoundingClientRect().bottom + 24 : 120;
+      let current = cards[0];
+      for (const card of cards) {
+        if (card.getBoundingClientRect().top <= navBottom) {
+          current = card;
+        }
+      }
+      setActive(current.id);
+    };
 
+    window.addEventListener("scroll", updateOnScroll, { passive: true });
     return true;
   }
 

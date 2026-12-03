@@ -267,10 +267,11 @@ def empty(title):
     return style_figure(f, margin=dict(t=20, r=20, b=20, l=20))
 
 def build_figures(d):
+    q6_meta = ""
     if d.empty:
         return ["0 BRL", "0", "0 BRL", "n/a"] + [
             empty(f"Q{i}") for i in range(1, 8)
-        ]
+        ] + [q6_meta]
     # KPIs
     k_rev = f"{d.price.sum():,.0f} BRL"; k_ord = f"{d.order_id.nunique():,}"
     k_aov = f"{d.price.sum()/d.order_id.nunique():,.0f} BRL"
@@ -304,8 +305,17 @@ def build_figures(d):
             ct.round(1), text_auto=".0f", aspect="auto", color_continuous_scale="Blues",
             labels={"x": "Customer state", "y": "Product category", "color": "% of items"},
         )
-        f3.update_coloraxes(colorbar=dict(title="% items", thickness=12, len=0.85))
-        style_figure(f3, x_title="Customer state", y_title="Product category", margin=dict(t=16, r=24, b=52, l=140))
+        f3.update_coloraxes(
+            colorbar=dict(
+                title=dict(text="% items", side="right"),
+                orientation="h",
+                x=0.5, xanchor="center",
+                y=1.03, yanchor="bottom",
+                len=0.55, thickness=10,
+            )
+        )
+        style_figure(f3, x_title="Customer state", y_title="Product category", margin=dict(t=42, r=14, b=56, l=16))
+        f3.update_xaxes(dtick=1, tickangle=-45, tickfont=dict(size=10, color=PALETTE["axis"]))
 
     # Q4 treemap drill-down
     lvl = d.groupby(["customer_state", "customer_city", "product_category"], as_index=False).price.sum()
@@ -322,7 +332,10 @@ def build_figures(d):
             lvl, path=[px.Constant("All"), "customer_state", "customer_city", "product_category"],
             values="price", color="price", color_continuous_scale="Blues",
         )
-        f4.update_traces(marker=dict(line=dict(width=1, color="#FFFFFF")))
+        f4.update_traces(
+            marker=dict(line=dict(width=1, color="#FFFFFF")),
+            hovertemplate="<b>%{label}</b><br>Revenue: %{value:,.0f} BRL<extra></extra>",
+        )
         f4.update_coloraxes(colorbar=dict(title="Revenue", thickness=12, len=0.85))
         style_figure(f4, margin=dict(t=12, r=16, b=12, l=12))
 
@@ -377,20 +390,15 @@ def build_figures(d):
             peak_aov = monthly.loc[peak_month, "revenue"] / monthly.loc[peak_month, "orders"]
             other_aov = other_months.revenue / other_months.orders
             aov_index = peak_aov / other_aov.mean()
+            q6_meta = f"Peak: {peak_month:%b %Y}  ·  Orders {order_index:.1f}x  ·  AOV {aov_index:.1f}x typical"
             bar_colors = [PALETTE["blue"] if v >= 0 else PALETTE["muted"] for v in highlighted.values]
             f6 = px.bar(
                 highlighted, x=highlighted.values, y=highlighted.index, orientation="h",
-                labels={"x": "Change in revenue share (pp)", "y": "Product category"},
+                labels={"x": "Revenue share change (pp)", "y": "Product category"},
             )
             f6.update_traces(marker_color=bar_colors)
             f6.add_vline(x=0, line_color="#CBD5E1", line_width=1.5)
-            style_figure(f6, x_title="Change in revenue share vs. other months (pp)", y_title="", margin=dict(t=42, r=20, b=52, l=140))
-            f6.add_annotation(
-                text=f"Peak month: <b>{peak_month:%b %Y}</b>  ·  Orders {order_index:.1f}x  ·  AOV {aov_index:.1f}x typical month",
-                xref="paper", yref="paper", x=0, y=1.1,
-                xanchor="left", yanchor="bottom", showarrow=False,
-                font=dict(family=CHART_FONT, size=11, color=PALETTE["blue"]),
-            )
+            style_figure(f6, x_title="Revenue share change (pp)", y_title="", margin=dict(t=16, r=20, b=52, l=24))
 
     # Q7 state delivery time and freight burden
     state_stats = d.groupby("customer_state").agg(
@@ -427,7 +435,7 @@ def build_figures(d):
     f1.update_traces(marker_color=PALETTE["accent"], marker_line_width=0)
     f1.update_layout(bargap=0.08)
     style_figure(f1, x_title="Price (BRL)", y_title="Number of items", margin=dict(t=16, r=20, b=52, l=64), showlegend=False)
-    return [k_rev, k_ord, k_aov, k_rev_score, f1, f2, f3, f4, f5, f6, f7]
+    return [k_rev, k_ord, k_aov, k_rev_score, f1, f2, f3, f4, f5, f6, f7, q6_meta]
 
 def kpi(label, id_, caption, accent):
     return html.Div([
@@ -450,10 +458,13 @@ def chart_card(q):
     if q["full"]:
         classes.append("chart-card-full")
     graph_class = "question-graph question-graph-tall" if q["tall"] else "question-graph"
+    header_top = [html.Span(q["eyebrow"], className="chart-eyebrow")]
+    if q["num"] == 6:
+        header_top.append(html.Span(id="q6-meta", className="chart-meta-pill"))
     return html.Article(
         [
             html.Div([
-                html.Span(q["eyebrow"], className="chart-eyebrow"),
+                html.Div(header_top, className="chart-card-top"),
                 html.H3(q["title"], className="chart-title"),
                 html.P(q["description"], className="chart-description"),
             ], className="chart-card-header"),
@@ -540,7 +551,7 @@ app.layout = html.Div(className="dashboard-shell", children=[
 @app.callback([Output("k-rev", "children"), Output("k-ord", "children"), Output("k-aov", "children"),
                Output("k-score", "children"), Output("g-q1", "figure"), Output("g-q2", "figure"),
                Output("g-q3", "figure"), Output("g-q4", "figure"), Output("g-q5", "figure"),
-               Output("g-q6", "figure"), Output("g-q7", "figure")],
+               Output("g-q6", "figure"), Output("g-q7", "figure"), Output("q6-meta", "children")],
               [Input("f-year", "value"), Input("f-state", "value"), Input("f-cat", "value"), Input("f-pay", "value")])
 def update(years, states, cats, pays):
     return build_figures(filter_df(years, states, cats, pays))
