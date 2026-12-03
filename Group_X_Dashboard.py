@@ -311,7 +311,8 @@ def build_figures(d):
                 orientation="h",
                 x=0.5, xanchor="center",
                 y=1.03, yanchor="bottom",
-                len=0.55, thickness=10,
+                lenmode="pixels", len=140, thickness=10,
+                nticks=4,
             )
         )
         style_figure(f3, x_title="Customer state", y_title="Product category", margin=dict(t=42, r=14, b=56, l=16))

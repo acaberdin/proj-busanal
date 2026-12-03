@@ -55,17 +55,24 @@
 
     const updateOnScroll = () => {
       if (Date.now() < manualLockUntil || !cards.length) return;
+      if (window.scrollY < 160) {
+        setActive(cards[0].id);
+        return;
+      }
       const atBottom =
         window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 24;
       if (atBottom) {
         setActive(cards[cards.length - 1].id);
         return;
       }
-      const navBottom = navBar ? navBar.getBoundingClientRect().bottom + 24 : 120;
+      const threshold = (navBar ? navBar.offsetHeight : 80) + 48;
       let current = cards[0];
+      let currentTop = -Infinity;
       for (const card of cards) {
-        if (card.getBoundingClientRect().top <= navBottom) {
+        const top = card.getBoundingClientRect().top;
+        if (top <= threshold && top > currentTop + 8) {
           current = card;
+          currentTop = top;
         }
       }
       setActive(current.id);
