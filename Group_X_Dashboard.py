@@ -132,14 +132,143 @@ def filter_df(years, states, cats, pays):
     if pays: d = d[d.payment_type.isin(pays)]
     return d
 
+CHART_FONT = 'Inter, "Segoe UI", -apple-system, BlinkMacSystemFont, Arial, sans-serif'
+PALETTE = {
+    "navy": "#142D4E",
+    "blue": "#245B91",
+    "accent": "#4F7DF3",
+    "teal": "#0D9488",
+    "amber": "#D97706",
+    "coral": "#DC2626",
+    "muted": "#94A3B8",
+    "grid": "#EDF2F7",
+    "axis": "#64748B",
+    "axis_title": "#475569",
+    "text": "#172B45",
+}
+
+QUESTIONS = [
+    {
+        "num": 1,
+        "pill": "Price",
+        "eyebrow": "Q1 · DISTRIBUTION",
+        "title": "Item Price Distribution",
+        "description": "Histogram of item prices up to the 99th percentile (BRL).",
+        "tall": False,
+        "full": False,
+    },
+    {
+        "num": 2,
+        "pill": "Revenue",
+        "eyebrow": "Q2 · TREND ANALYSIS",
+        "title": "Monthly Revenue Trend",
+        "description": "Monthly gross item revenue across months with at least 30 orders.",
+        "tall": False,
+        "full": False,
+    },
+    {
+        "num": 3,
+        "pill": "Category Mix",
+        "eyebrow": "Q3 · CROSS-TABULATION",
+        "title": "Category Mix by State",
+        "description": "Share (%) of each top state's items across the top 10 product categories.",
+        "tall": True,
+        "full": False,
+    },
+    {
+        "num": 4,
+        "pill": "Drill-Down",
+        "eyebrow": "Q4 · HIERARCHICAL DRILL-DOWN",
+        "title": "Revenue Drill-Down: State → City → Category",
+        "description": "Top 6 states, top 4 cities per state, and top 5 categories per city (click tiles to zoom).",
+        "tall": True,
+        "full": False,
+    },
+    {
+        "num": 5,
+        "pill": "Delivery",
+        "eyebrow": "Q5 · CORRELATION & TREND",
+        "title": "Delivery Time vs. Review Score",
+        "description": "Average review score by rounded delivery days (≤ 40 days, ≥ 5 items/day) with OLS trendline.",
+        "tall": False,
+        "full": False,
+    },
+    {
+        "num": 6,
+        "pill": "Peak Month",
+        "eyebrow": "Q6 · PEAK DRIVER ANALYSIS",
+        "title": "Category Mix in Peak Revenue Month",
+        "description": "Percentage-point shift in category revenue share compared with all other months.",
+        "tall": False,
+        "full": False,
+    },
+    {
+        "num": 7,
+        "pill": "Regional Freight",
+        "eyebrow": "Q7 · REGIONAL LOGISTICS",
+        "title": "Delivery Time, Freight Burden & Satisfaction by State",
+        "description": "States with ≥ 100 orders sized by order volume and colored by average review score.",
+        "tall": True,
+        "full": True,
+    },
+]
+
+def style_figure(fig, x_title=None, y_title=None, margin=None, showlegend=None):
+    """Apply consistent enterprise BI typography, gridlines, margins, and tooltips."""
+    fig.update_layout(
+        template="plotly_white",
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="#FFFFFF",
+        font=dict(family=CHART_FONT, size=12, color=PALETTE["text"]),
+        title=None,
+        margin=margin or dict(t=20, r=24, b=52, l=64),
+        hoverlabel=dict(
+            bgcolor=PALETTE["navy"],
+            bordercolor=PALETTE["navy"],
+            font=dict(family=CHART_FONT, size=12, color="#FFFFFF"),
+        ),
+    )
+    if showlegend is not None:
+        fig.update_layout(showlegend=showlegend)
+    fig.update_xaxes(
+        gridcolor=PALETTE["grid"],
+        linecolor="#E2E8F0",
+        zerolinecolor="#CBD5E1",
+        tickfont=dict(size=11, color=PALETTE["axis"]),
+        title_font=dict(size=12, color=PALETTE["axis_title"]),
+        title_standoff=10,
+        automargin=True,
+    )
+    fig.update_yaxes(
+        gridcolor=PALETTE["grid"],
+        linecolor="#E2E8F0",
+        zerolinecolor="#CBD5E1",
+        tickfont=dict(size=11, color=PALETTE["axis"]),
+        title_font=dict(size=12, color=PALETTE["axis_title"]),
+        title_standoff=10,
+        automargin=True,
+    )
+    if x_title is not None:
+        fig.update_xaxes(title_text=x_title)
+    if y_title is not None:
+        fig.update_yaxes(title_text=y_title)
+    return fig
+
 def empty(title):
-    f = go.Figure(); f.update_layout(title=title, template="plotly_white",
-        annotations=[dict(text="No data for the selected filters", showarrow=False)])
-    return f
+    f = go.Figure()
+    f.add_annotation(
+        text="No data available for the selected filters",
+        xref="paper", yref="paper", x=0.5, y=0.5,
+        showarrow=False,
+        font=dict(family=CHART_FONT, size=13, color=PALETTE["axis"]),
+    )
+    f.update_xaxes(visible=False)
+    f.update_yaxes(visible=False)
+    return style_figure(f, margin=dict(t=20, r=20, b=20, l=20))
 
 def build_figures(d):
     if d.empty:
-        return ["0", "0", "0", "n/a"] + [
+        return ["0 BRL", "0", "0 BRL", "n/a"] + [
             empty(f"Q{i}") for i in range(1, 8)
         ]
     # KPIs
@@ -150,9 +279,20 @@ def build_figures(d):
     # Q2 trend
     m = d.groupby("purchase_month").agg(revenue=("price", "sum"), orders=("order_id", "nunique"))
     m = m[m.orders >= 30]
-    f2 = px.line(m.reset_index(), x="purchase_month", y="revenue", markers=True,
-                 title="Q2: Monthly revenue trend",
-                 labels={"purchase_month": "Month", "revenue": "Revenue (BRL)"}, template="plotly_white")
+    if m.empty:
+        f2 = empty("Q2")
+    else:
+        f2 = px.line(
+            m.reset_index(), x="purchase_month", y="revenue", markers=True,
+            labels={"purchase_month": "Month", "revenue": "Revenue (BRL)"},
+        )
+        f2.update_traces(
+            line=dict(color=PALETTE["blue"], width=2.5),
+            marker=dict(color=PALETTE["accent"], size=6, line=dict(width=1.5, color="#FFFFFF")),
+            fill="tozeroy",
+            fillcolor="rgba(79, 125, 243, 0.08)",
+        )
+        style_figure(f2, x_title="Month", y_title="Revenue (BRL)", margin=dict(t=16, r=20, b=52, l=70))
 
     # Q3 category x state heatmap (column %)
     tc = d.product_category.value_counts().head(10).index; ts = d.customer_state.value_counts().head(10).index
@@ -160,9 +300,12 @@ def build_figures(d):
     if sub.empty: f3 = empty("Q3: Category mix by state")
     else:
         ct = pd.crosstab(sub.product_category, sub.customer_state); ct = ct.div(ct.sum(axis=0), axis=1) * 100
-        f3 = px.imshow(ct.round(1), text_auto=".0f", aspect="auto", color_continuous_scale="YlGnBu",
-                       title="Q3: Category mix by state (% of state's items)",
-                       labels={"x": "Customer state", "y": "Product category", "color": "% of items"})
+        f3 = px.imshow(
+            ct.round(1), text_auto=".0f", aspect="auto", color_continuous_scale="Blues",
+            labels={"x": "Customer state", "y": "Product category", "color": "% of items"},
+        )
+        f3.update_coloraxes(colorbar=dict(title="% items", thickness=12, len=0.85))
+        style_figure(f3, x_title="Customer state", y_title="Product category", margin=dict(t=16, r=24, b=52, l=140))
 
     # Q4 treemap drill-down
     lvl = d.groupby(["customer_state", "customer_city", "product_category"], as_index=False).price.sum()
@@ -172,9 +315,16 @@ def build_figures(d):
                 .sort_values("price", ascending=False).groupby("customer_state").head(4))
     lvl = lvl.merge(city_top[["customer_state", "customer_city"]], on=["customer_state", "customer_city"])
     lvl = lvl.sort_values("price", ascending=False).groupby(["customer_state", "customer_city"]).head(5)
-    f4 = px.treemap(lvl, path=[px.Constant("All"), "customer_state", "customer_city", "product_category"],
-                    values="price", color="price", color_continuous_scale="Blues",
-                    title="Q4: Revenue drill-down: state > city > category (click to zoom)")
+    if lvl.empty:
+        f4 = empty("Q4")
+    else:
+        f4 = px.treemap(
+            lvl, path=[px.Constant("All"), "customer_state", "customer_city", "product_category"],
+            values="price", color="price", color_continuous_scale="Blues",
+        )
+        f4.update_traces(marker=dict(line=dict(width=1, color="#FFFFFF")))
+        f4.update_coloraxes(colorbar=dict(title="Revenue", thickness=12, len=0.85))
+        style_figure(f4, margin=dict(t=12, r=16, b=12, l=12))
 
     # Q5 delivery days vs review
     r = d.dropna(subset=["delivery_days", "review_score"]); r = r[r.delivery_days <= 40]
@@ -182,12 +332,23 @@ def build_figures(d):
     else:
         g = r.assign(day=r.delivery_days.round()).groupby("day").review_score.agg(["mean", "size"]).reset_index()
         g = g[g["size"] >= 5]
-        f5 = px.scatter(g, x="day", y="mean", size="size", title="Q5: Longer delivery, lower reviews",
-                        labels={"day": "Delivery time (days)", "mean": "Average review score", "size": "Items"},
-                        template="plotly_white")
+        f5 = px.scatter(
+            g, x="day", y="mean", size="size", size_max=28,
+            labels={"day": "Delivery time (days)", "mean": "Average review score", "size": "Items"},
+        )
+        f5.update_traces(
+            marker=dict(color=PALETTE["accent"], opacity=0.75, line=dict(width=1, color="#FFFFFF")),
+            selector=dict(mode="markers"),
+        )
         if len(g) >= 3:
             b, a = np.polyfit(r.delivery_days, r.review_score, 1); xs = np.array([g.day.min(), g.day.max()])
-            f5.add_trace(go.Scatter(x=xs, y=a + b * xs, mode="lines", name=f"Trend ({b:.3f}/day)", line=dict(color="red")))
+            f5.add_trace(go.Scatter(
+                x=xs, y=a + b * xs, mode="lines",
+                name=f"OLS trend ({b:.3f}/day)",
+                line=dict(color=PALETTE["coral"], width=2.5),
+            ))
+        style_figure(f5, x_title="Delivery time (days)", y_title="Average review score", margin=dict(t=32, r=20, b=52, l=64))
+        f5.update_layout(legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, font=dict(size=11)))
 
     # Q6 peak-month drivers
     monthly = d.groupby("purchase_month").agg(
@@ -216,17 +377,20 @@ def build_figures(d):
             peak_aov = monthly.loc[peak_month, "revenue"] / monthly.loc[peak_month, "orders"]
             other_aov = other_months.revenue / other_months.orders
             aov_index = peak_aov / other_aov.mean()
+            bar_colors = [PALETTE["blue"] if v >= 0 else PALETTE["muted"] for v in highlighted.values]
             f6 = px.bar(
-                highlighted, x=highlighted.values, y=highlighted.index,
-                orientation="h", title=(
-                    f"Q6: Category mix in peak month ({peak_month:%b %Y})"
-                    f"<br><sup>Orders {order_index:.1f}x and AOV {aov_index:.1f}x typical month</sup>"
-                ),
-                labels={"x": "Change in revenue share vs other months (percentage points)",
-                        "y": "Product category"},
-                template="plotly_white",
+                highlighted, x=highlighted.values, y=highlighted.index, orientation="h",
+                labels={"x": "Change in revenue share (pp)", "y": "Product category"},
             )
-            f6.add_vline(x=0, line_color="gray", line_width=1)
+            f6.update_traces(marker_color=bar_colors)
+            f6.add_vline(x=0, line_color="#CBD5E1", line_width=1.5)
+            style_figure(f6, x_title="Change in revenue share vs. other months (pp)", y_title="", margin=dict(t=42, r=20, b=52, l=140))
+            f6.add_annotation(
+                text=f"Peak month: <b>{peak_month:%b %Y}</b>  ·  Orders {order_index:.1f}x  ·  AOV {aov_index:.1f}x typical month",
+                xref="paper", yref="paper", x=0, y=1.1,
+                xanchor="left", yanchor="bottom", showarrow=False,
+                font=dict(family=CHART_FONT, size=11, color=PALETTE["blue"]),
+            )
 
     # Q7 state delivery time and freight burden
     state_stats = d.groupby("customer_state").agg(
@@ -244,33 +408,36 @@ def build_figures(d):
     else:
         f7 = px.scatter(
             state_stats, x="delivery_days", y="freight_share_%",
-            size="orders", color="review",
+            size="orders", color="review", size_max=36,
             hover_name="customer_state", color_continuous_scale="RdYlGn",
-            title="Q7: Do remote states pay more and wait longer?",
             labels={
                 "delivery_days": "Average delivery time (days)",
                 "freight_share_%": "Freight as % of item price",
-                "review": "Average review score",
+                "review": "Average review",
                 "orders": "Orders",
             },
-            template="plotly_white",
         )
+        f7.update_traces(marker=dict(opacity=0.85, line=dict(width=1.2, color="#FFFFFF")))
+        f7.update_coloraxes(colorbar=dict(title="Avg review", thickness=12, len=0.85))
+        style_figure(f7, x_title="Average delivery time (days)", y_title="Freight as % of item price", margin=dict(t=20, r=24, b=52, l=64))
 
     # Q1 price distribution
     p = d.price[d.price <= d.price.quantile(.99)]
-    f1 = px.histogram(p, nbins=50, title="Q1: Item price distribution (up to 99th percentile)",
-                      labels={"value": "Price (BRL)", "count": "Items"}, template="plotly_white")
-    f1.update_layout(xaxis_title="Price (BRL)", yaxis_title="Number of items", showlegend=False)
-    for f, xt, yt in [(f2, "Month", "Revenue (BRL)"), (f5, "Delivery time (days)", "Average review score")]:
-        f.update_layout(xaxis_title=xt, yaxis_title=yt)
+    f1 = px.histogram(p, nbins=50, labels={"value": "Price (BRL)", "count": "Items"})
+    f1.update_traces(marker_color=PALETTE["accent"], marker_line_width=0)
+    f1.update_layout(bargap=0.08)
+    style_figure(f1, x_title="Price (BRL)", y_title="Number of items", margin=dict(t=16, r=20, b=52, l=64), showlegend=False)
     return [k_rev, k_ord, k_aov, k_rev_score, f1, f2, f3, f4, f5, f6, f7]
 
-def kpi(label, id_):
+def kpi(label, id_, caption, accent):
     return html.Div([
-        html.Div(label, className="kpi-label"),
+        html.Div([
+            html.Span(className=f"kpi-dot kpi-dot-{accent}"),
+            html.Span(label, className="kpi-label"),
+        ], className="kpi-header"),
         html.Div(id=id_, className="kpi-value"),
-        html.Div("Current filter selection", className="kpi-caption"),
-    ], className="kpi-card")
+        html.Div(caption, className="kpi-caption"),
+    ], className=f"kpi-card kpi-card-{accent}")
 
 def drop(label, id_, opts, w):
     return html.Div([
@@ -278,20 +445,45 @@ def drop(label, id_, opts, w):
         dcc.Dropdown(id=id_, options=opts, multi=True, placeholder="All", className="filter-dropdown"),
     ], className="filter-field", style={"--filter-width": str(w)})
 
+def chart_card(q):
+    classes = ["chart-card"]
+    if q["full"]:
+        classes.append("chart-card-full")
+    graph_class = "question-graph question-graph-tall" if q["tall"] else "question-graph"
+    return html.Article(
+        [
+            html.Div([
+                html.Span(q["eyebrow"], className="chart-eyebrow"),
+                html.H3(q["title"], className="chart-title"),
+                html.P(q["description"], className="chart-description"),
+            ], className="chart-card-header"),
+            dcc.Graph(
+                id=f"g-q{q['num']}",
+                config={"displayModeBar": False, "responsive": True},
+                className=graph_class,
+            ),
+        ],
+        className=" ".join(classes),
+        id=f"chart-q{q['num']}",
+    )
+
+CAT_OPTS = [{"label": c.replace("_", " ").title(), "value": c} for c in CATS]
+PAY_OPTS = [{"label": p.replace("_", " ").title(), "value": p} for p in PAYS]
+
 app = Dash(__name__); app.title = "Olist E-Commerce Dashboard"
 app.layout = html.Div(className="dashboard-shell", children=[
     html.Header(className="dashboard-header", children=[
         html.Div(className="header-copy", children=[
             html.Div("OLIST E-COMMERCE  /  BUSINESS INSIGHTS", className="header-eyebrow"),
-            html.H1("Performance dashboard", className="header-title"),
+            html.H1("Performance Dashboard", className="header-title"),
             html.P(
-                "Seven views into sales trends, customer behavior, and regional delivery.",
+                "Seven analytical views into sales trends, customer behavior, and regional delivery.",
                 className="header-description",
             ),
         ]),
         html.Div(className="header-badges", children=[
-            html.Span("INTERACTIVE REPORT", className="header-badge"),
-            html.Span("7 QUESTIONS", className="header-badge header-badge-accent"),
+            html.Span([html.Span(className="status-dot"), "Interactive Report"], className="header-badge"),
+            html.Span("7 Questions", className="header-badge header-badge-accent"),
         ]),
     ]),
     html.Main(className="dashboard-main", children=[
@@ -300,50 +492,43 @@ app.layout = html.Div(className="dashboard-shell", children=[
             html.Div(className="section-heading filter-heading", children=[
                 html.Div([
                     html.Div("REFINE THE VIEW", className="section-eyebrow"),
-                    html.H2("Explore the data", className="section-title"),
+                    html.H2("Explore the Data", className="section-title"),
                 ]),
-                html.Div("Filters apply to every chart", className="section-note"),
+                html.Div("Filters apply across all KPIs and analytical views", className="section-note"),
             ]),
             html.Div([
                 drop("Year", "f-year", [{"label": str(y), "value": y} for y in YEARS], 1),
                 drop("State", "f-state", STATES, 1),
-                drop("Category · top 30", "f-cat", CATS, 1.5),
-                drop("Payment type", "f-pay", PAYS, 1),
+                drop("Category · Top 30", "f-cat", CAT_OPTS, 1.4),
+                drop("Payment Type", "f-pay", PAY_OPTS, 1),
             ], className="filter-grid"),
         ]),
         html.Section(className="kpi-grid", children=[
-            kpi("Revenue", "k-rev"),
-            kpi("Orders", "k-ord"),
-            kpi("Average order value", "k-aov"),
-            kpi("Average review", "k-score"),
+            kpi("Revenue", "k-rev", "Gross item sales", "blue"),
+            kpi("Orders", "k-ord", "Unique non-canceled orders", "navy"),
+            kpi("Average Order Value", "k-aov", "Revenue per unique order", "teal"),
+            kpi("Average Review", "k-score", "Mean customer score (1–5)", "amber"),
         ]),
         html.Section(className="charts-section", children=[
-            html.Nav(className="question-nav", children=[
-                html.Span("JUMP TO", className="question-nav-label"),
-                *[
-                    html.A(f"Q{i}", href=f"#chart-q{i}", className="question-link")
-                    for i in range(1, 8)
-                ],
-            ]),
-            html.Div(className="section-heading charts-heading", children=[
-                html.Div([
-                    html.Div("QUESTION BY QUESTION", className="section-eyebrow"),
-                    html.H2("Business insights", className="section-title"),
+            html.Div(className="question-nav-bar", children=[
+                html.Div(className="section-heading charts-heading", children=[
+                    html.Div([
+                        html.Div("QUESTION BY QUESTION", className="section-eyebrow"),
+                        html.H2("Business Insights", className="section-title"),
+                    ]),
+                    html.Div("7 analytical views", className="section-note"),
                 ]),
-                html.Div("7 analytical views", className="section-note"),
+                html.Nav(className="question-nav", **{"aria-label": "Analytical Questions"}, children=[
+                    html.A(
+                        [html.Span(f"Q{q['num']}", className="q-num"), html.Span(q["pill"], className="q-pill")],
+                        href=f"#chart-q{q['num']}",
+                        className="question-link is-active" if q["num"] == 1 else "question-link",
+                        **{"data-target": f"chart-q{q['num']}"},
+                    )
+                    for q in QUESTIONS
+                ]),
             ]),
-            html.Div([
-                html.Div(
-                    dcc.Graph(
-                        id=f"g-q{i}",
-                        config={"displayModeBar": False, "responsive": True},
-                        className="question-graph",
-                    ),
-                    className="chart-card",
-                    id=f"chart-q{i}",
-                )
-                for i in range(1, 8)
-            ], className="chart-grid"),
+            html.Div([chart_card(q) for q in QUESTIONS], className="chart-grid"),
         ]),
     ]),
     html.Footer(className="dashboard-footer", children=[
