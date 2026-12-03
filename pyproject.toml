@@ -1,0 +1,3 @@
+
+[tool.vercel]
+entrypoint = "Group_X_Dashboard:app"
