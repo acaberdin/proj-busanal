@@ -1,0 +1,7 @@
+# Exclude local caches, notebook, and raw source CSVs (Group_X_Dataset.csv is bundled instead)
+.git/
+__pycache__/
+*.pyc
+Group_X_Notebook.ipynb
+README.md
+archive/*.csv

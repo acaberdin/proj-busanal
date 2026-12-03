@@ -5,6 +5,7 @@
     if (!links.length) return false;
 
     let manualLockUntil = 0;
+    let highlightedId = null;
 
     const syncOffset = () => {
       if (!navBar) return;
@@ -31,6 +32,24 @@
       });
     };
 
+    const cards = links
+      .map((l) => document.getElementById(l.dataset.target))
+      .filter(Boolean);
+
+    const clearHighlight = () => {
+      highlightedId = null;
+      cards.forEach((card) => card.classList.remove("is-highlighted"));
+    };
+
+    const highlightCard = (targetId) => {
+      clearHighlight();
+      const target = document.getElementById(targetId);
+      if (!target) return;
+      void target.offsetWidth;
+      target.classList.add("is-highlighted");
+      highlightedId = targetId;
+    };
+
     links.forEach((link) => {
       if (link.dataset.boundNav) return;
       link.dataset.boundNav = "1";
@@ -42,6 +61,7 @@
         syncOffset();
         manualLockUntil = Date.now() + 850;
         setActive(targetId);
+        highlightCard(targetId);
         target.scrollIntoView({ behavior: "smooth", block: "start" });
         if (history.replaceState) {
           history.replaceState(null, "", "#" + targetId);
@@ -49,20 +69,20 @@
       });
     });
 
-    const cards = links
-      .map((l) => document.getElementById(l.dataset.target))
-      .filter(Boolean);
-
     const updateOnScroll = () => {
       if (Date.now() < manualLockUntil || !cards.length) return;
       if (window.scrollY < 160) {
         setActive(cards[0].id);
+        clearHighlight();
         return;
       }
       const atBottom =
         window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 24;
       if (atBottom) {
         setActive(cards[cards.length - 1].id);
+        if (highlightedId && highlightedId !== cards[cards.length - 1].id) {
+          clearHighlight();
+        }
         return;
       }
       const threshold = (navBar ? navBar.offsetHeight : 80) + 48;
@@ -76,6 +96,15 @@
         }
       }
       setActive(current.id);
+      if (highlightedId) {
+        const hlCard = document.getElementById(highlightedId);
+        if (hlCard) {
+          const rect = hlCard.getBoundingClientRect();
+          if (rect.bottom < threshold || rect.top > window.innerHeight - 60) {
+            clearHighlight();
+          }
+        }
+      }
     };
 
     window.addEventListener("scroll", updateOnScroll, { passive: true });

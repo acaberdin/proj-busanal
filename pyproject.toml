@@ -1,3 +1,14 @@
+[project]
+name = "olist-ecommerce-dashboard"
+version = "0.1.0"
+description = "Olist E-Commerce Business Analytics Dashboard (Plotly Dash)"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy",
+    "pandas",
+    "plotly",
+    "dash",
+]
 
 [tool.vercel]
 entrypoint = "Group_X_Dashboard:app"
